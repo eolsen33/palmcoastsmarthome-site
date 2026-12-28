@@ -18,16 +18,18 @@ sitemap.xml
 
 ## Contact form
 
-The form posts to **[Formsubmit.co](https://formsubmit.co)** via AJAX (no backend):
+The form posts via AJAX to the site's own form backend (a PocketBase instance on
+the studio server; source and settings in `_backend/`):
 
 ```
-https://formsubmit.co/ajax/palmcoastsmarthome@gmail.com
+https://smarthomedb.ericolsen.studio/api/form/send
 ```
 
-> **First-run activation:** the first time the form is submitted from the live
-> domain, Formsubmit sends a one-time confirmation email to
-> `palmcoastsmarthome@gmail.com`. Click the link in that email once to start
-> receiving submissions. A hidden `_honey` honeypot field filters bots.
+Messages are emailed to `palmcoastsmarthome@gmail.com`. A post from anywhere but
+the live domain (a local preview, for example) is marked [TEST] and goes to the
+studio instead. Hidden `_honey` and `botcheck` honeypot fields filter bots.
+If the form's host ever changes, update the CSP in both `.htaccess` and
+`index.html`. (Formsubmit.co was used until 2026-12.)
 
 ## Contact info
 

@@ -1,29 +1,34 @@
-// Form delivery — Formsubmit today, Web3Forms once the client's key arrives.
-const FORM = { endpoint: "https://formsubmit.co/ajax/palmcoastsmarthome@gmail.com", web3formsKey: "" }; // when the Web3Forms key arrives: set web3formsKey and the endpoint switches automatically
+// Form delivery: the site's own form backend (PocketBase on the studio server).
+// Source and settings: _backend/ in this repository.
+const FORM = { endpoint: "https://smarthomedb.ericolsen.studio/api/form/send", timeoutMs: 20000 };
 
-// POSTs a form as JSON. Resolves only on a confirmed delivery — Formsubmit
-// answers 200 even when it drops a message, so the body is what counts.
+// POSTs a form as JSON. Resolves only when the backend confirms the message was
+// delivered; a slow or failed request rejects so the page can show the phone number.
 async function sendForm(form) {
   const data = {};
   new FormData(form).forEach((value, key) => {
     data[key] = key in data ? data[key] + ', ' + value : value;
   });
-  if (data._subject) data.subject = data._subject;
-  let url = FORM.endpoint;
-  if (FORM.web3formsKey) {
-    url = 'https://api.web3forms.com/submit';
-    data.access_key = FORM.web3formsKey;
-    Object.keys(data).forEach((key) => { if (key.charAt(0) === '_') delete data[key]; });
-  }
-  const res = await fetch(url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-    body: JSON.stringify(data),
-  });
+  const ctl = typeof AbortController === 'function' ? new AbortController() : null;
+  const timer = ctl ? setTimeout(() => ctl.abort(), FORM.timeoutMs) : null;
+  let res;
   let out = {};
-  try { out = await res.json(); } catch (err) { /* non-JSON reply fails below */ }
-  if (!res.ok || !(out.success === true || out.success === 'true')) {
-    throw new Error(out.message || 'Form submission failed');
+  try {
+    res = await fetch(FORM.endpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify(data),
+      signal: ctl ? ctl.signal : undefined,
+    });
+    try { out = await res.json(); } catch (err) { /* non-JSON reply fails below */ }
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+  if (!res.ok || !out || out.ok !== true) {
+    const failure = new Error('Form submission failed');
+    // The backend's own explanation (e.g. a mistyped email address), when it gave one.
+    if (out && typeof out.error === 'string' && out.error) failure.serverMessage = out.error;
+    throw failure;
   }
   return out;
 }
@@ -65,11 +70,12 @@ document.querySelectorAll('a[href^="#"]').forEach((anchor) => {
 });
 
 // Contact form: sent by sendForm() so the page never reloads and delivery is
-// confirmed; with JS off the form still posts to its action= (Formsubmit).
+// confirmed; with JS off the form still posts to its action= (the same backend).
 const form = document.getElementById('contact-form');
 const successAlert = document.getElementById('form-success');
 const errorAlert = document.getElementById('form-error');
 const submitBtn = document.getElementById('submit-btn');
+const errorDefault = errorAlert ? errorAlert.textContent : '';
 
 function showAlert(el) {
   [successAlert, errorAlert].forEach((a) => { if (a) a.hidden = true; });
@@ -100,6 +106,8 @@ form?.addEventListener('submit', async (e) => {
     form.reset();
     showAlert(successAlert);
   } catch (err) {
+    // The backend's reason when it gave one, else the standing message with the phone number.
+    if (errorAlert) errorAlert.textContent = err && err.serverMessage ? '⚠️ ' + err.serverMessage : errorDefault;
     showAlert(errorAlert);
   } finally {
     submitBtn.disabled = false;
